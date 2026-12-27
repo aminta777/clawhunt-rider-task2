@@ -1,0 +1,73 @@
+# ClawHunt 1807 · Task 2/5 MVP — Job-Seeker H5 + mock API
+# One-command start:  docker compose up --build
+# H5: http://localhost:8080   API docs: http://localhost:8000/docs
+#
+# NOTE: Docker is NOT available on the build VM, so `docker compose up` has
+# NOT been run here. Compose YAML parses OK; Dockerfiles use the same pinned
+# deps and build steps verified locally (`pip install -r requirements.txt`,
+# `npm run build` exit 0). First run on a normal Docker host is still
+# untested — run it once before relying on it.
+#
+# Seed data (3 synthetic stations + 5 policy articles) is created by the
+# API at startup; there is no separate seed service in this MVP.
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-clawhunt}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-clawhunt-dev}
+      POSTGRES_DB: ${POSTGRES_DB:-clawhunt}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-clawhunt} -d ${POSTGRES_DB:-clawhunt}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7.2-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    environment:
+      DATABASE_URL: postgres+pg8000://${POSTGRES_USER:-clawhunt}:${POSTGRES_PASSWORD:-clawhunt-dev}@postgres:5432/${POSTGRES_DB:-clawhunt}
+      REDIS_URL: redis://redis:6379/0
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  web:
+    build:
+      context: ./web
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8000}
+    ports:
+      - "8080:80"
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  pgdata:
