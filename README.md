@@ -170,10 +170,37 @@ the flow completes to 7/7**.
 | Frontend serve | `vite preview` + `curl` | `http://localhost:4173/` **200**, title 骑手报名 · AI 招聘助手, JS bundle 200 |
 | AI banner in build | `grep` over `web/dist/assets/*.js` | 「本服务由 AI 提供 · 可随时转人工」 present in the built bundle |
 | Live full flow (curl) | scripted `curl` walkthrough vs live API | session created; messages before consent → **403**; consent v1.0 accepted, `retention_until` = +180d; 7 messages → progress **7/7**, actions `["show_stations"]`; policy answer sources `《骑手保障政策 v2.3》第 3 条`; stations 城东站 0.0km/12人/6时段、城南站 4.5km、城西站 5.7km; booking created `booked`; `/me` shows 王** / 138****8000; cancel → `cancelled`; withdraw → `deleted: true`, then `/me` → **401**; `/docs` 200, OpenAPI **16 paths** |
-| Widths + 150% font | Playwright overflow check (one-off script) | 375/390/414px, entry + chat screens: `scrollWidth == innerWidth`, **no overflow** at 100% font and at simulated 150% font (root `font-size: 24px`). Real-device screenshots on iOS/Android are still to be taken at formal delivery — see criterion 5 below. |
+| Widths + 150% font | Playwright real-browser screenshots (`web/scripts/screenshots.mjs`, Chromium 1.66.1) | **8 screenshots in `docs/screenshots/`** — entry + chat at 375/390/414px, plus entry + chat at 375px with 150% font (root `font-size: 24px` via an injected `!important` stylesheet — a real browser render at 150% root font, not a phone system-font setting). Every shot: `scrollWidth == innerWidth`, **no horizontal overflow**; AI banner 「本服务由 AI 提供 · 可随时转人工」 visible on every screen. At 150% font the banner text and the progress chips wrap to extra lines but nothing is clipped or cut off. See [Screenshots](#screenshots-criterion-5). Real-device shots on iOS/Android are still owed at formal delivery. |
 | `docker compose config` | `docker compose config -q` | parses OK; images `pgvector/pgvector:pg16`, `redis:7.2-alpine` |
 | `docker compose up` | `docker compose up --build` | **Not executed on this VM.** This VM's sandbox blocks container init (same block as the task 4/5 MVP: session-keyring creation + EPERM in `runc create`). Compose YAML parses OK; Dockerfiles use the same pinned deps and build steps verified locally (`pip install -r requirements.txt`, `npm run build` exit 0). **First run on a normal Docker host is still untested** — run it once before relying on it. |
 | 4G first screen ≤2s | — | **Not measured on a real 4G network in this MVP.** The built JS is 159.66 kB (gzip 52.16 kB) and the first screen is a static entry page with no API call before paint; formal delivery measures it on a throttled 4G profile (see plan). |
+
+## Screenshots (criterion 5)
+
+Real Chromium 1.66.1 screenshots (deviceScaleFactor 2, mobile emulation),
+taken 2026-12-27 with `web/scripts/screenshots.mjs` against the mock API +
+`vite preview` (`bash e2e-servers.sh`, then `node scripts/screenshots.mjs`
+from `web/`). Each shot was measured at capture time: `scrollWidth ==
+innerWidth` (no horizontal overflow) and the AI banner
+「本服务由 AI 提供 · 可随时转人工」 visible in the viewport. The chat
+shots show the flow at progress 4/7 (4 of the 7 slots filled).
+
+| File | Proves |
+|---|---|
+| `docs/screenshots/1807-entry-375px.png` | Entry screen, 375×812, no overflow, AI banner on top |
+| `docs/screenshots/1807-chat-375px.png` | Chat at 4/7, 375×812, no overflow, banner + progress + chips all visible |
+| `docs/screenshots/1807-entry-390px.png` | Entry screen, 390×844, no overflow |
+| `docs/screenshots/1807-chat-390px.png` | Chat at 4/7, 390×844, no overflow |
+| `docs/screenshots/1807-entry-414px.png` | Entry screen, 414×896, no overflow |
+| `docs/screenshots/1807-chat-414px.png` | Chat at 4/7, 414×896, no overflow |
+| `docs/screenshots/1807-entry-375px-150pct-font.png` | Entry at 375px with 150% font (root `font-size: 24px`): no overflow; banner text wraps to two lines and the 「转人工」 button drops below it, nothing clipped |
+| `docs/screenshots/1807-chat-375px-150pct-font.png` | Chat at 4/7, 375px, 150% font: no overflow; progress chips wrap to two rows, bubbles wrap, nothing clipped |
+
+Honest limits: the 150% shots set the root font to 24px in a desktop
+Chromium render — that is exactly how a 150% system font scales rem
+layout, but it is not a screenshot taken on a real phone with its system
+font set to 150%. Real-device iOS/Android shots remain formal-delivery
+work (week 2).
 
 ## Repo layout
 
@@ -188,8 +215,10 @@ web/                          Vite + React H5 (no heavy mobile UI lib; pure CSS)
   src/components/AiBanner.jsx
   src/screens/                Entry / Consent / Chat / Stations / Result / Me
   e2e/h5.spec.js              Playwright E2E (6 tests)
+  scripts/screenshots.mjs    criterion-5 screenshot script (8 shots)
   playwright.config.js, e2e-servers.sh
   Dockerfile                  node:20-alpine build -> nginx:alpine
+docs/screenshots/              real-browser screenshots, see Screenshots above
 tests/                        pytest contract tests (conftest.py, test_api.py)
 requirements-dev.txt          pytest + httpx
 data/                         generated locally at runtime (app.db) — not committed
@@ -225,6 +254,6 @@ data/                         generated locally at runtime (app.db) — not comm
 | 2 | No consent → cannot start; decline exit works; version + time submitted per contract | **Proven** — pytest (403 before consent, decline path, version/time + 180d retention) + E2E (disabled button, phone exit) | Same suites re-run |
 | 3 | AI identity visible on every screen | **Proven** — source check on all 6 screens + E2E banner assertions + grep of the built bundle | Same checks + real-device screenshots |
 | 4 | Self-service four items work; withdrawal wipes local cache + session | **Proven** — pytest (view/correct/export/withdraw, DB rows gone) + E2E (withdraw → localStorage length 0, back at entry) | Same suites re-run |
-| 5 | No misalignment at 375/390/414; no overflow at 150% font (screenshots) | **Partly proven** — Playwright overflow check: no horizontal overflow at all three widths, at 100% and simulated 150% font | Real-device screenshots on iOS/Android at the three widths + 150% font (formal delivery, week 2) |
+| 5 | No misalignment at 375/390/414; no overflow at 150% font (screenshots) | **Proven in a real browser** — 8 Chromium screenshots, no overflow at any width or at 150% font (see [Screenshots](#screenshots-criterion-5)) | Real-device screenshots on iOS/Android at the three widths + 150% font (formal delivery, week 2) |
 | 6 | Offline 10s, then recover — session + progress kept | **Proven** — E2E: offline 10s, banner shown, reconnect re-syncs, progress stays 4/7, flow completes to 7/7 | Same E2E re-run + weak-network field test |
 | 7 | Key flow has E2E (Playwright), one command all green, verification records | **Proven** — `npx playwright test`: 6 passed; records in this README | Re-run + extend with the mini-program smoke test |
